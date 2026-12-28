@@ -166,44 +166,60 @@ window.M = window.M || {};
     at.contests = raw.contests.map(([id, n, t, rate]) => ({ id, n, t, rate }));
     at.contest = new Map(at.contests.map(c => [c.id, c]));
     at.problems = raw.problems.map(([id, c, i, n, d, x, s]) => ({ key: 'ac:' + id, id, c, i, n, d, x: !!x, s, g: [], grade: M.grade.atcoder(d, x) || M.grade.stars(n) }));
+    M.grade.newAtcoder(at.problems, at.contest);
     at.byKey = new Map(at.problems.map(p => [p.key, p]));
     at.extra = raw.extra;
     data.ac = Object.fromEntries(at.problems.map(p => [p.id, p]));
     data.at = at;
   }
 
+  // The saved copy plus the contests added since, which a daily job reads from AtCoder itself.
+  function savedAc() {
+    const base = M.AC_ALL, add = M.AC_NEW;
+    if (!add) return base;
+    const have = new Set(base.contests.map(c => c[0])), contests = add.contests.filter(c => !have.has(c[0]));
+    const fresh = new Set(contests.map(c => c[0])), ids = new Set(base.problems.map(p => p[0]));
+    const own = p => p[0].replace(/_[^_]+$/, '') === p[1].replace(/-/g, '_') ? 0 : 1, problems = [], extra = [];
+    // A problem used in two contests belongs to the one its id names.
+    for (const p of add.problems.filter(p => fresh.has(p[1])).sort((a, b) => own(a) - own(b))) {
+      const [id, c, i, n] = p;
+      if (ids.has(id)) extra.push([c, i, id]);
+      else { ids.add(id); problems.push([id, c, i, n, null, 0, null]); }
+    }
+    return { at: add.at, contests: [...base.contests, ...contests], problems: [...base.problems, ...problems], extra: [...base.extra, ...extra] };
+  }
+  const loadScript = src => new Promise(done => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = () => done(true); el.onerror = () => done(false);
+    document.head.append(el);
+  });
+  async function loadSaved(source) {
+    const [base] = await Promise.all([M.AC_ALL || loadScript('js/atcoder-snapshot.js'), M.AC_NEW || loadScript('js/atcoder-new.js')]);
+    if (base) indexAc(savedAc(), source); else data.at.error = 'The saved AtCoder list could not be read';
+    emit();
+  }
+
   async function loadAtcoder(force) {
+    const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    if (!local) return loadSaved('daily');
     if (await get('atcoder')) await put('atcoder', null);   // the format used before the AtCoder page
     const cached = await get('atcoder2');
     if (cached) { indexAc(cached, 'live'); emit(); }
     if (cached && !force && Date.now() - cached.at < AC_TTL) return;
     const names = ['merged-problems.json', 'problem-models.json', 'contests.json', 'contest-problem.json'];
-    const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-    const tries = [];
-    // serve.ps1 passes these files through, which avoids the cross-site refusals browsers often get.
-    if (local) tries.push(async name => { const r = await fetch('atcoder-data/' + name); if (!r.ok) throw 0; return r.json(); });
-    tries.push(name => acJson('resources/' + name));
-    for (const read of tries) {
-      try {
-        const files = [];
-        for (const n of names) files.push(await read(n));
-        const raw = compactAc(...files);
-        indexAc(raw, 'live');
-        await put('atcoder2', raw);
-        return emit();
-      } catch { /* next source */ }
-    }
+    try {
+      // serve.ps1 passes these files through, which avoids the cross-site refusals browsers often get.
+      const files = [];
+      for (const n of names) { const r = await fetch('atcoder-data/' + n); if (!r.ok) throw 0; files.push(await r.json()); }
+      const raw = compactAc(...files);
+      indexAc(raw, 'live');
+      await put('atcoder2', raw);
+      return emit();
+    } catch { /* fall back to a saved list */ }
     if (cached) { data.at.old = true; return emit(); }
-    // Last resort: the bundled copy. Not cached, so the next visit tries the live data again.
-    await new Promise(done => {
-      const el = document.createElement('script');
-      el.src = 'js/atcoder-snapshot.js';
-      el.onload = () => { indexAc(M.AC_ALL, 'bundled'); done(); };
-      el.onerror = () => { data.at.error = 'AtCoder Problems is not responding'; done(); };
-      document.head.append(el);
-    });
-    emit();
+    return loadSaved('bundled');   // not cached, so the next visit tries the live data again
   }
+
   /* ---------- people ---------- */
   // A person is filed under their Codeforces handle, or under @handle when they only gave an AtCoder one.
   // A function declaration on purpose: clean() needs it while the saved settings load, before this line runs.

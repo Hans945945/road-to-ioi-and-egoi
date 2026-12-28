@@ -92,6 +92,28 @@ window.M = window.M || {};
   const shown = d => Math.round(d >= 400 ? d : 400 / Math.exp(1 - d / 400));
   const atcoder = (d, experimental) => d == null ? null : make(800 + 0.7 * shown(d), experimental);
 
+  // A new AtCoder problem has no difficulty yet: use the middle difficulty of the same letter in the 40 contests before it.
+  function newAtcoder(problems, contest) {
+    const kind = c => (/^(abc|arc|agc|awc)\d+$/.exec(c) || [])[1], time = p => (contest.get(p.c) || {}).t || 0;
+    const slots = new Map();
+    let newest = 0;
+    for (const p of problems) {
+      const k = kind(p.c);
+      if (!k) continue;
+      newest = Math.max(newest, time(p));
+      if (p.d == null) continue;
+      if (!slots.has(k + p.i)) slots.set(k + p.i, []);
+      slots.get(k + p.i).push(p);
+    }
+    for (const l of slots.values()) l.sort((a, b) => time(b) - time(a));
+    const since = Math.min(newest, 1798416000) - 30 * 86400;   // older ones without a difficulty stay n/a
+    for (const p of problems) {
+      if (p.grade || p.d != null || !kind(p.c) || time(p) < since) continue;
+      const l = (slots.get(kind(p.c) + p.i) || []).slice(0, 40);
+      if (l.length >= 8) p.grade = atcoder(median(l.map(x => x.d)), true);
+    }
+  }
+
   // Typical 90 has no difficulty model, but its author gave each problem 2 to 7 stars.
   const stars = name => { const m = /★(\d)/.exec(name || ''); return m ? make(300 + 300 * m[1], true) : null; };
 
@@ -110,5 +132,5 @@ window.M = window.M || {};
   }
   const odds = (rating, level) => 1 / (1 + Math.pow(10, (level - rating) / 400));
 
-  M.grade = { TIERS, make, compute, external, atcoder, stars, shown, division, odds };
+  M.grade = { TIERS, make, compute, external, atcoder, newAtcoder, stars, shown, division, odds };
 })();

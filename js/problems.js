@@ -87,11 +87,12 @@ M.pages = M.pages || {};
       const a = S.data.at;
       if (a.ready) {
         const when = date(a.stamp / 1000);
+        if (a.source === 'daily') return `<p class="note${Date.now() - a.stamp > 4 * 86400e3 ? ' warn' : ''}">New contests are added from AtCoder once a day. Last checked ${when}.</p>`;
         return a.source === 'bundled' ? `<p class="note warn">AtCoder Problems could not be reached, so this is a saved copy from ${when}. Your solves still sync. <button type="button" class="link" data-act="retry-ac">Try again</button></p>`
           : a.old ? `<p class="note warn">AtCoder Problems could not be reached. Showing the list from ${when}. <button type="button" class="link" data-act="retry-ac">Try again</button></p>` : '';
       }
       return a.error ? `<div class="empty"><h2>The AtCoder list did not load</h2><p>${esc(a.error)}.</p><button type="button" class="btn" data-act="retry-ac">Try again</button></div>`
-        : '<div class="empty loading"><p>Loading problems from AtCoder Problems…</p></div>';
+        : '<div class="empty loading"><p>Loading AtCoder problems…</p></div>';
     },
     contestUrl: c => 'https://atcoder.jp/contests/' + encodeURIComponent(c.id),
     url: p => `https://atcoder.jp/contests/${encodeURIComponent(p.c)}/tasks/${encodeURIComponent(p.id)}`,
@@ -215,7 +216,7 @@ M.pages = M.pages || {};
           <td>${chip(p.grade)}</td>
           <td class="n">${src.value(p)}</td>
           ${rating ? `<td class="n">${p.grade ? Math.round(100 * M.grade.odds(rating, p.grade.level)) + '%' : ''}</td>` : ''}
-          <td class="n">${num(p.s)}</td>
+          <td class="n">${p.s == null ? '<span class="dim">n/a</span>' : num(p.s)}</td>
           ${friends ? `<td class="fr">${esc(who.slice(0, 3).join(', '))}${who.length > 3 ? ` +${who.length - 3}` : ''}</td>` : ''}
         </tr>`;
       };
