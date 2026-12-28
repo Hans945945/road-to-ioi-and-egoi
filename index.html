@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road to IOI and EGOI</title>
+<meta name="description" content="Browse Codeforces and AtCoder problems on a 1 to 10 hardness scale, track what you and your friends solve, and learn topic by topic.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%231b2733'/%3E%3Cpath d='M16 2l12 7-12 7L4 9z' fill='%2314a3a8'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script>
+  // Set the theme before first paint.
+  try { var t = (JSON.parse(localStorage.getItem('mohs.settings')) || {}).theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<a class="skip" href="#app">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#/problems">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path class="g1" d="M16 2l12 7v14l-12 7-12-7V9z"/><path class="g2" d="M16 2l12 7-12 7L4 9z"/></svg>
+    <span>Road to IOI and EGOI</span>
+  </a>
+  <nav aria-label="Main">
+    <a href="#/problems" data-nav="problems">Codeforces</a>
+    <a href="#/atcoder" data-nav="atcoder">AtCoder</a>
+    <a href="#/friends" data-nav="friends">Friends</a>
+    <a href="#/learn" data-nav="learn">Guide</a>
+  </nav>
+  <div class="top-right">
+    <button type="button" class="ghost" data-act="theme" aria-label="Switch between light and dark" title="Switch between light and dark">
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 2a8 8 0 100 16z" fill="currentColor"/><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+    </button>
+    <button type="button" class="account" data-act="settings" id="account"></button>
+  </div>
+</header>
+
+<main id="app" tabindex="-1"></main>
+
+<footer class="foot">
+  <span><a href="#/grading">How hardness works</a> &nbsp; <a href="#/about">About and privacy</a></span>
+  <span>Data from the <a href="https://codeforces.com/apiHelp" target="_blank" rel="noopener">Codeforces API</a> and <a href="https://kenkoooo.com/atcoder/" target="_blank" rel="noopener">AtCoder Problems</a>. Not affiliated with Codeforces or AtCoder.</span>
+</footer>
+
+<dialog id="settings" aria-labelledby="settings-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/guide-external.js"></script>
+<script src="js/guide-data.js"></script>
+<script src="js/grade.js"></script>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/problems.js"></script>
+<script src="js/friends.js"></script>
+<script src="js/learn.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
