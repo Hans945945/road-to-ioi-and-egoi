@@ -1,0 +1,33 @@
+name: Add new AtCoder contests
+
+on:
+  schedule:
+    - cron: '20 17 * * *'   # 01:20 in Taiwan, after the evening contests have ended
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency: atcoder
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read new contests from AtCoder
+        shell: pwsh
+        run: ./.github/update-atcoder.ps1
+      - name: Save the list
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add js/atcoder-new.js
+          git commit -m 'Update the AtCoder contest list'
+          git push
+      - name: Publish the site again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"
