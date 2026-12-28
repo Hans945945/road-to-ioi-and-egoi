@@ -20,6 +20,13 @@ window.M = window.M || {};
   // One line per site: its rating, and the handle where that is not already the name shown.
   const ratings = p => sites(p, S.user(p)).map(x => `<span class="site">${x.site} ${ratingText(x)}${x.handle.toLowerCase() === nameOf(p).toLowerCase() ? '' : ` <i>${esc(x.handle)}</i>`}</span>`).join('');
   const editButton = (p, text, cls = 'link') => `<button type="button" class="${cls}" data-act="edit-friend" data-id="${esc(S.uid(p))}">${text}</button>`;
+  // The person's own submissions on AtCoder, in the contest they last sent something to. Only a link: AtCoder asks programs not to read these pages.
+  function acLink(p, text) {
+    const u = S.user(p), r = u && p.ac && u.recent.find(x => x.k.startsWith('ac:'));
+    if (!r) return '';
+    const c = r.c || problem(r.k).url.split('/')[4];
+    return `<a href="https://atcoder.jp/contests/${encodeURIComponent(c)}/submissions?f.User=${encodeURIComponent(p.ac)}" target="_blank" rel="noopener" title="${esc(nameOf(p))}: submissions in ${esc(c.toUpperCase())}">${text}</a>`;
+  }
   const PENCIL = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 13.5l.7-3L11 2.7l2.3 2.3-7.8 7.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
   const solvedSince = (u, sec) => { let n = 0; for (const k in u.solved) if (u.solved[k] >= sec) n++; return n; };
 
@@ -56,7 +63,7 @@ window.M = window.M || {};
 
   function row(p, mine) {
     const u = S.user(p), st = S.data.state[S.uid(p)] || {};
-    const who = `<td class="person">${avatar(p)}<div>${handle(p)}${mine ? ' <em>you</em>' : ''}<small>${ratings(p)}${mine || (p.cf && p.ac) ? '' : `<span class="site">${editButton(p, p.cf ? 'Add AtCoder handle' : 'Add Codeforces handle')}</span>`}${st.busy ? '<span class="site">Syncing…</span>' : ''}</small></div></td>`;
+    const who = `<td class="person">${avatar(p)}<div>${handle(p)}${mine ? ' <em>you</em>' : ''}<small>${ratings(p)}${mine || (p.cf && p.ac) ? '' : `<span class="site">${editButton(p, p.cf ? 'Add AtCoder handle' : 'Add Codeforces handle')}</span>`}${!mine && acLink(p, '') ? `<span class="site">${acLink(p, 'View on AtCoder')}</span>` : ''}${st.busy ? '<span class="site">Syncing…</span>' : ''}</small></div></td>`;
     const act = mine ? '<td></td>' : `<td class="act"><button type="button" class="ghost" data-act="edit-friend" data-id="${esc(S.uid(p))}" aria-label="Edit ${esc(nameOf(p))}" title="Edit name and handles">${PENCIL}</button><button type="button" class="ghost" data-remove="${esc(S.uid(p))}" aria-label="Remove ${esc(nameOf(p))}" title="Remove"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8"/></svg></button></td>`;
     if (!u) return `<tr>${who}<td colspan="3">${st.error ? `<span class="err">${esc(st.error)}.</span>` : '<span class="dim">Reading submissions…</span>'}</td>${act}</tr>`;
     return `<tr>${who}<td data-l="Working on">${working(u)}</td><td data-l="Last solved">${latest(u)}</td><td data-l="Last 7 days">${week(u)}${st.error ? `<small class="err">${esc(st.error)}</small>` : ''}</td>${act}</tr>`;
@@ -148,7 +155,7 @@ window.M = window.M || {};
         .sort((a, b) => Math.abs(a.grade.level - level - 100) - Math.abs(b.grade.level - level - 100));
     }
     fr.innerHTML = `<p class="crumb"><a href="#/friends">Friends</a></p>
-      <div class="profile">${avatar(p)}<div><h1>${handle(p, false)}</h1>${sites(p, u).map(x => `<p>${x.site} ${ext(x.url, esc(x.handle))}${ratingText(x) ? ', ' + ratingText(x) : ''}${x.best ? `, best ${x.best}` : ''}</p>`).join('')}
+      <div class="profile">${avatar(p)}<div><h1>${handle(p, false)}</h1>${sites(p, u).map(x => `<p>${x.site} ${ext(x.url, esc(x.handle))}${ratingText(x) ? ', ' + ratingText(x) : ''}${x.best ? `, best ${x.best}` : ''}${x.site === 'AtCoder' && acLink(p, '') ? ', ' + acLink(p, 'latest submissions') : ''}</p>`).join('')}
         <p>${num(total)} solved, ${num(month)} new in the last 30 days.${mine ? '' : ' ' + editButton(p, 'Edit name and handles')}</p></div></div>
       ${st.error ? `<p class="note warn">${esc(st.error)}.</p>` : ''}
       <section><h2>Solved by hardness</h2>${compare ? `<p class="key"><span><i class="k1"></i>${esc(nameOf(p))}</span><span><i class="k2"></i>You</span></p>` : ''}

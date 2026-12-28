@@ -263,7 +263,7 @@ window.M = window.M || {};
       if (/^(WJ|WR|\d+\/\d+)/.test(s.result)) continue;
       if (s.result === 'AC') u.solved[k] = Math.min(u.solved[k] || Infinity, t);
       else u.tried[k] = Math.max(u.tried[k] || 0, t);
-      recent.set('ac' + s.id, { id: 'ac' + s.id, k, n: '', t, v: s.result === 'AC' ? 'OK' : s.result });
+      recent.set('ac' + s.id, { id: 'ac' + s.id, k, n: '', t, v: s.result === 'AC' ? 'OK' : s.result, c: s.contest_id });
       u.acFrom = Math.max(u.acFrom, t);
     }
     u.recent = [...recent.values()].sort((a, b) => b.t - a.t).slice(0, 400);
