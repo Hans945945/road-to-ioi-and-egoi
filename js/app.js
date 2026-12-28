@@ -1,0 +1,137 @@
+/* Routing, the header, the settings dialog, and page-wide events. */
+(function () {
+  const S = M.store, { esc, toast } = M.ui, $ = s => document.querySelector(s);
+  const app = $('#app'), dlg = $('#settings');
+  let page = null;
+
+  function route() {
+    const [name, arg] = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
+    const key = name === 'friends' && arg ? 'friend' : name === 'learn' && arg ? 'topic' : M.pages[name] && !['friend', 'topic'].includes(name) ? name : 'problems';
+    if (page && page.leave) page.leave();
+    page = M.pages[key];
+    document.title = page.title + ' · Road to IOI and EGOI';
+    document.querySelectorAll('[data-nav]').forEach(a => {
+      if (a.dataset.nav === { friend: 'friends', topic: 'learn' }[key] || a.dataset.nav === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    app.className = 'p-' + key;
+    page.mount(app, arg);
+    scrollTo(0, 0);
+  }
+
+  function header() {
+    const me = S.settings().me.cf || S.settings().me.ac, u = S.me(), b = $('#account');
+    b.innerHTML = me ? `<span class="handle ${u && u.info ? M.ui.rankClass(u.info.rating) : ''}">${esc(u && u.info ? u.info.handle : me)}</span>` : 'Add your handle';
+    b.setAttribute('aria-label', me ? `Settings for ${me}` : 'Add your handle');
+  }
+  M.refresh = () => { header(); if (page) page.update(); };
+
+  /* ---------- people ---------- */
+  // Accept a pasted profile link as well as a bare handle.
+  const tidy = s => (s || '').trim().replace(/^https?:\/\/[^/]+\/(?:profile|users)\//, '').replace(/[/?#].*$/, '').replace(/^@/, '');
+  async function setMe(cf, ac) {
+    const s = S.settings(), old = s.me, had = old.cf || old.ac, has = cf || ac;
+    if (cf && !S.HANDLE.test(cf)) return 'That does not look like a Codeforces handle.';
+    if (ac && !S.HANDLE.test(ac)) return 'That does not look like an AtCoder handle.';
+    s.me = { cf, ac }; S.save();
+    if (had && (!has || S.uid(old) !== S.uid(s.me)) && !s.friends.some(f => S.uid(f) === S.uid(old))) S.forget(old);
+    if (has) S.syncUser(s.me);
+    M.refresh();
+    return '';
+  }
+  function addFriend(form) {
+    const cf = tidy(form.cf.value), ac = tidy(form.ac.value), s = S.settings();
+    if (!cf && !ac) return toast('Enter a Codeforces or an AtCoder handle.');
+    if (cf && !S.HANDLE.test(cf)) return toast('That does not look like a Codeforces handle.');
+    if (ac && !S.HANDLE.test(ac)) return toast('That does not look like an AtCoder handle.');
+    const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+    if (same(cf, s.me.cf) || same(ac, s.me.ac)) return toast('That is your own handle.');
+    const known = s.friends.find(f => same(f.cf, cf) || same(f.ac, ac));
+    if (known && (!cf || same(known.cf, cf)) && (!ac || same(known.ac, ac))) return toast(`${known.cf || known.ac} is already in your list.`);
+    const f = known || { cf: '', ac: '' };
+    if (known && S.uid({ cf: cf || f.cf, ac: ac || f.ac }) !== S.uid(f)) S.forget(f);
+    f.cf = cf || f.cf; f.ac = ac || f.ac;
+    if (!known) s.friends.push(f);
+    S.save(); form.reset(); form.cf.focus();
+    S.syncUser(f).then(() => {
+      const st = S.data.state[S.uid(f)];
+      if (!known && st && st.error === 'No such Codeforces handle') {
+        s.friends = s.friends.filter(x => x !== f); S.save(); S.forget(f); M.refresh();
+        toast(`There is no Codeforces user called ${cf}.`);
+      }
+    });
+    M.refresh();
+  }
+
+  /* ---------- settings ---------- */
+  function openSettings() {
+    const s = S.settings();
+    dlg.innerHTML = `<form data-form="settings" novalidate><h2 id="settings-title">Settings</h2>
+      <label for="s-cf">Codeforces handle</label><input id="s-cf" name="cf" value="${esc(s.me.cf)}" autocomplete="off" spellcheck="false">
+      <label for="s-ac">AtCoder handle <span class="dim">(marks what you solved on AtCoder)</span></label><input id="s-ac" name="ac" value="${esc(s.me.ac)}" autocomplete="off" spellcheck="false">
+      <p class="err" id="s-err" role="alert"></p>
+      <div class="row"><button class="btn">Save</button><button type="button" class="btn quiet" data-act="close">Cancel</button></div>
+      <hr><p>Your friends list and progress are stored in this browser only. Export them to move to another device.</p>
+      <div class="row"><button type="button" class="btn quiet" data-act="export">Export</button><label class="btn quiet file">Import<input type="file" accept="application/json,.json" id="s-import"></label></div></form>`;
+    dlg.showModal();
+  }
+  function exportData() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(S.settings(), null, 2)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'road-to-ioi-and-egoi-backup.json' });
+    a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function importData(file) {
+    try {
+      const raw = JSON.parse(await file.text());
+      if (!raw || typeof raw !== 'object' || !raw.me || !Array.isArray(raw.friends)) throw 0;
+      S.replace(raw); applyTheme(); dlg.close(); route(); header(); S.syncStale(0);
+      toast('Imported your friends and progress.');
+    } catch { $('#s-err').textContent = 'That file is not a backup from this site.'; }
+  }
+  function applyTheme() { const t = S.settings().theme; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-act]');
+    if (a) {
+      const act = a.dataset.act;
+      if (act === 'settings') openSettings();
+      else if (act === 'close') dlg.close();
+      else if (act === 'export') exportData();
+      else if (act === 'retry') { S.data.error = ''; M.refresh(); S.retry(); }
+      else if (act === 'retry-ac') { S.data.at.error = ''; toast('Trying AtCoder Problems again…'); S.retryAc(); M.refresh(); }
+      else if (act === 'wipe') {
+        if (!a.dataset.sure) { a.dataset.sure = '1'; a.textContent = 'Press again to delete for good'; }
+        else S.wipe().then(() => location.reload());
+      }
+      else if (act === 'sync-me') S.syncUser(S.settings().me);
+      else if (act === 'theme') {
+        const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        S.settings().theme = dark ? 'light' : 'dark'; S.save(); applyTheme();
+      }
+      return;
+    }
+    if (e.target === dlg) return dlg.close();
+    if (page && page.click && app.contains(e.target)) page.click(e.target);
+  });
+  document.addEventListener('input', e => { if (page && page.input && app.contains(e.target)) page.input(e.target); });
+  document.addEventListener('change', e => {
+    if (e.target.id === 's-import') { if (e.target.files[0]) importData(e.target.files[0]); return; }
+    if (page && page.changeEv && app.contains(e.target)) page.changeEv(e.target);
+  });
+  document.addEventListener('submit', async e => {
+    const f = e.target, kind = f.dataset.form;
+    if (!kind) return;
+    e.preventDefault();
+    if (kind === 'friend') addFriend(f);
+    else if (kind === 'me') { document.activeElement.blur(); const h = tidy(f.handle.value), me = S.settings().me, cf = f.dataset.judge === 'cf'; const err = await setMe(cf ? h : me.cf, cf ? me.ac : h); if (err) toast(err); }
+    else if (kind === 'settings') { const err = await setMe(tidy(f.cf.value), tidy(f.ac.value)); if (err) $('#s-err').textContent = err; else dlg.close(); }
+  });
+  // A profile photo that fails to load becomes an initial.
+  document.addEventListener('error', e => { if (e.target.dataset && e.target.dataset.i) e.target.replaceWith(e.target.dataset.i); }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) S.syncStale(300e3); });
+  $('.skip').addEventListener('click', e => { e.preventDefault(); app.focus(); });
+  addEventListener('hashchange', route);
+
+  S.on(M.refresh);
+  header(); route(); S.start();
+})();

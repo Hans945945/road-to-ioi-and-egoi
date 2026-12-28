@@ -1,0 +1,85 @@
+/* Small rendering helpers shared by every page. */
+window.M = window.M || {};
+
+(function () {
+  const S = () => M.store;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = n => Number(n || 0).toLocaleString('en-US');
+  const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
+
+  function ago(sec) {
+    const d = Date.now() / 1000 - sec;
+    if (d < 60) return 'just now';
+    if (d < 3600) return Math.floor(d / 60) + ' min ago';
+    if (d < 86400) return Math.floor(d / 3600) + ' h ago';
+    if (d < 86400 * 30) return Math.floor(d / 86400) + ' d ago';
+    return new Date(sec * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+  const date = sec => sec ? new Date(sec * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+
+  function chip(g, title) {
+    if (!g) return '<span class="chip none" title="Not graded">n/a</span>';
+    const tip = title || `${g.name}, hardness ${g.text}${g.est ? ' (estimate)' : ''}, about ${g.level} in rating points`;
+    return `<span class="chip t${g.tier}" title="${esc(tip)}"><i aria-hidden="true"></i>${g.est ? '~' : ''}${g.text}</span>`;
+  }
+
+  /* Look up any problem key and return what is needed to show it. */
+  function problem(key, fallbackName) {
+    const [judge, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+    if (judge === 'cf') {
+      const p = S().data.byKey.get(key), m = id.match(/^(\d+)(.*)$/) || [0, 0, ''];
+      const gym = +m[1] >= 100000;
+      return { key, judge, id, name: p ? p.n : fallbackName || id, grade: p ? p.grade : null, url: `https://codeforces.com/${gym ? 'gym' : 'contest'}/${m[1]}/problem/${encodeURIComponent(m[2])}`, label: id };
+    }
+    if (judge === 'ac') {
+      const a = S().data.ac[id], contest = a ? a.c : (M.AC_SNAPSHOT[id] || [])[0] || id.replace(/_[^_]+$/, '');
+      return { key, judge, id, name: a ? a.n : fallbackName || '', grade: M.grade.external('ac', id), url: `https://atcoder.jp/contests/${encodeURIComponent(contest)}/tasks/${encodeURIComponent(id)}`, label: id.replace('_', ' ').toUpperCase() };
+    }
+    if (judge === 'kt') return { key, judge, id, name: fallbackName || id, grade: M.grade.external('kt', id), url: `https://open.kattis.com/problems/${encodeURIComponent(id)}`, label: 'Kattis' };
+    return { key, judge, id, name: fallbackName || id, grade: M.grade.external('cs', id), url: 'https://cses.fi/problemset/task/' + encodeURIComponent(id), label: 'CSES' };
+  }
+  const ext = (url, text, cls) => `<a href="${esc(url)}" target="_blank" rel="noopener"${cls ? ` class="${cls}"` : ''}>${text}</a>`;
+  function problemLine(key, name) {
+    const p = problem(key, name);
+    return `<span class="pline">${chip(p.grade)}${ext(p.url, `<span class="pid">${esc(p.label)}</span> ${esc(p.name)}`)}</span>`;
+  }
+
+  // Codeforces' own rank colours, because people already know them.
+  function rankClass(r) {
+    return r >= 2400 ? 'r-red' : r >= 2100 ? 'r-orange' : r >= 1900 ? 'r-violet' : r >= 1600 ? 'r-blue' : r >= 1400 ? 'r-cyan' : r >= 1200 ? 'r-green' : 'r-gray';
+  }
+  const VERDICT = {
+    OK: 'Solved', AC: 'Solved', WRONG_ANSWER: 'Wrong answer', TIME_LIMIT_EXCEEDED: 'Time limit', MEMORY_LIMIT_EXCEEDED: 'Memory limit',
+    RUNTIME_ERROR: 'Runtime error', COMPILATION_ERROR: 'Compile error', CHALLENGED: 'Hacked', SKIPPED: 'Skipped', PARTIAL: 'Partial',
+    IDLENESS_LIMIT_EXCEEDED: 'Idle limit', PRESENTATION_ERROR: 'Presentation error', TESTING: 'Judging', REJECTED: 'Rejected', FAILED: 'Judge failed',
+    WA: 'Wrong answer', TLE: 'Time limit', MLE: 'Memory limit', RE: 'Runtime error', CE: 'Compile error'
+  };
+  function verdict(r) {
+    const t = VERDICT[r.v] || r.v;
+    return r.test && ['WRONG_ANSWER', 'TIME_LIMIT_EXCEEDED', 'MEMORY_LIMIT_EXCEEDED', 'RUNTIME_ERROR'].includes(r.v) ? `${t} on test ${r.test}` : t;
+  }
+
+  // Count solved problems per tier, on Codeforces unless told otherwise.
+  function tierCounts(u, set = S().data) {
+    const c = Array(11).fill(0);
+    if (u) for (const k in u.solved) { const p = set.byKey.get(k); if (p && p.grade) c[p.grade.tier]++; }
+    return c;
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 4000);
+  }
+
+  function dataProblem() {
+    const d = S().data;
+    if (d.ready) return d.error ? `<p class="note warn">${esc(d.error)}. Showing the last saved problem list. <button type="button" class="link" data-act="retry">Try again</button></p>` : '';
+    return d.error
+      ? `<div class="empty"><h2>The problem list did not load</h2><p>${esc(d.error)}. Codeforces is sometimes down during maintenance.</p><button type="button" class="btn" data-act="retry">Try again</button></div>`
+      : '<div class="empty loading"><p>Loading problems from Codeforces…</p></div>';
+  }
+
+  M.ui = { esc, num, plural, ago, date, chip, problem, problemLine, ext, rankClass, verdict, tierCounts, toast, dataProblem };
+})();
