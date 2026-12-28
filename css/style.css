@@ -90,6 +90,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 28px 24px 56px; min-height: c
 .note { color: var(--muted); } .note b { color: var(--ink); font-weight: 600; }
 .warn { background: var(--try); color: var(--try-ink); padding: 8px 12px; border-radius: 6px; } .warn .link { color: inherit; text-decoration: underline; }
 .head + .warn { margin-bottom: 16px; }
+#pnote:not(:empty) { margin-bottom: 12px; }
 .lead { font-size: 17px; color: var(--muted); max-width: 68ch; }
 .empty { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 40px 28px; display: grid; gap: 10px; justify-items: start; }
 .empty p { color: var(--muted); max-width: 62ch; } .empty .btn { margin-top: 6px; }
