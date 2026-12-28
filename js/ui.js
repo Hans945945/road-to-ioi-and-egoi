@@ -48,6 +48,20 @@ window.M = window.M || {};
   function rankClass(r) {
     return r >= 2400 ? 'r-red' : r >= 2100 ? 'r-orange' : r >= 1900 ? 'r-violet' : r >= 1600 ? 'r-blue' : r >= 1400 ? 'r-cyan' : r >= 1200 ? 'r-green' : 'r-gray';
   }
+  const acClass = d => d < 400 ? 'r-gray' : d < 800 ? 'a-brown' : d < 1200 ? 'r-green' : d < 1600 ? 'r-cyan' : d < 2000 ? 'r-blue' : d < 2400 ? 'a-yellow' : d < 2800 ? 'r-orange' : 'r-red';
+
+  /* What each site says about a person: [{ site, handle, url, rating, best, cls, known }]. */
+  function sites(p, u) {
+    const cf = u && p.cf && u.info, ac = u && p.ac && u.acInfo;
+    return [
+      p.cf && { site: 'Codeforces', handle: cf ? cf.handle : p.cf, url: 'https://codeforces.com/profile/' + encodeURIComponent(p.cf), rating: cf ? cf.rating : 0, best: cf ? cf.max : 0, cls: rankClass, known: !!cf },
+      p.ac && { site: 'AtCoder', handle: p.ac, url: 'https://atcoder.jp/users/' + encodeURIComponent(p.ac), rating: ac ? ac.rating : 0, best: 0, cls: acClass, known: !!ac && (ac.ok || !!ac.had), failed: !!ac && !ac.ok && !ac.busy }
+    ].filter(Boolean);
+  }
+  const ratingText = x => x.rating ? `<b class="${x.cls(x.rating)}">${x.rating}</b>` : x.known ? 'unrated' : x.failed ? 'rating unavailable' : '';
+  // The colour of a name: the Codeforces rank, or the AtCoder one for someone without a Codeforces rating.
+  const nameClass = (p, u) => { const x = sites(p, u).find(x => x.rating); return x ? x.cls(x.rating) : 'r-gray'; };
+
   const VERDICT = {
     OK: 'Solved', AC: 'Solved', WRONG_ANSWER: 'Wrong answer', TIME_LIMIT_EXCEEDED: 'Time limit', MEMORY_LIMIT_EXCEEDED: 'Memory limit',
     RUNTIME_ERROR: 'Runtime error', COMPILATION_ERROR: 'Compile error', CHALLENGED: 'Hacked', SKIPPED: 'Skipped', PARTIAL: 'Partial',
@@ -81,5 +95,5 @@ window.M = window.M || {};
       : '<div class="empty loading"><p>Loading problems from Codeforces…</p></div>';
   }
 
-  M.ui = { esc, num, plural, ago, date, chip, problem, problemLine, ext, rankClass, verdict, tierCounts, toast, dataProblem };
+  M.ui = { esc, num, plural, ago, date, chip, problem, problemLine, ext, rankClass, acClass, sites, ratingText, nameClass, verdict, tierCounts, toast, dataProblem };
 })();

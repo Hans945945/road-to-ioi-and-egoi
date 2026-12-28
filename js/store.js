@@ -21,11 +21,13 @@ window.M = window.M || {};
       cf: p && HANDLE.test(p.cf || '') ? p.cf : '',
       ac: p && HANDLE.test(p.ac || '') ? p.ac : ''
     });
+    // A friend's name is whatever you call them. Control and text-direction characters are dropped.
+    const label = s => typeof s === 'string' ? [...s.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, 30).join('').trim() : '';
     const pick = (o, allowed) => Object.fromEntries(
       Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => /^[\w:\-.]{1,60}$/.test(k) && allowed.includes(v)));
     d.me = person(raw.me);
     const seen = new Set();
-    d.friends = (Array.isArray(raw.friends) ? raw.friends : []).map(person)
+    d.friends = (Array.isArray(raw.friends) ? raw.friends : []).map(p => ({ ...person(p), name: label(p && p.name) }))
       .filter(f => (f.cf || f.ac) && !seen.has(uid(f)) && seen.add(uid(f)));
     d.marks = pick(raw.marks, MARKS);
     d.topics = pick(raw.topics, TOPIC_MARKS);
@@ -303,6 +305,7 @@ window.M = window.M || {};
         data.users[id] = u;
         data.state[id] = warn ? { error: warn, judge: 'ac' } : {};
         await put('user:' + id, u);
+        if (person.ac) rateAc(u, id);   // not waited for: a slow badge must not hold up the sync
       } catch (e) {
         if (!(e instanceof ApiError)) console.error(e);
         data.state[id] = { error: e instanceof ApiError ? e.message : 'Could not read the reply' };
@@ -313,7 +316,33 @@ window.M = window.M || {};
     busy.set(id, job);
     return job;
   }
+  /* AtCoder has no rating API, and its profile pages cannot be read from another site. The number comes from a badge
+   * made for embedding (github.com/renbaoshuo/atcoder-rating), which reads the public profile page. shields.io turns
+   * the badge into JSON that a browser may read. Asked twice a day at most; after a failure, again in an hour. */
+  const badgeQueue = queue(700);
+  async function rateAc(u, id) {
+    const handle = u.acHandle, old = u.acInfo, wait = old ? (old.ok ? 12 : 1) * 3600e3 : 0;
+    if (!handle || (old && Date.now() - old.at < wait)) return;
+    u.acInfo = { ...(old || { rating: 0, ok: false }), busy: true, at: Date.now() };   // also keeps a second sync from asking again
+    let rating = null;
+    try {
+      const badge = 'https://atrating.baoshuo.dev/rating?' + new URLSearchParams({ username: handle });
+      const url = 'https://img.shields.io/badge/dynamic/xml.json?' + new URLSearchParams({ url: badge, query: "//*[local-name()='title']", label: 'AtCoder' });
+      const out = await badgeQueue(async () => {
+        const stop = new AbortController(), t = setTimeout(() => stop.abort(), 15e3);
+        try { const r = await fetch(url, { signal: stop.signal, referrerPolicy: 'no-referrer' }); return r.ok ? await r.json() : {}; } finally { clearTimeout(t); }
+      });
+      const text = String(out.value || '').replace(/^[^:]*:/, ''), m = /\s(\d{1,4})\s*$/.exec(text);
+      rating = m ? +m[1] : /unrated/i.test(text) ? 0 : null;
+    } catch { /* shown as unavailable */ }
+    if (u.acHandle !== handle || data.users[id] !== u) return;   // changed or removed meanwhile
+    // Keep the last known rating if this try failed.
+    u.acInfo = rating == null ? { rating: old ? old.rating : 0, ok: false, had: !!old && (old.ok || old.had), at: Date.now() } : { rating, ok: true, at: Date.now() };
+    await put('user:' + id, u);
+    emit();
+  }
   function dropAtcoder(u) {
+    u.acInfo = null;
     for (const m of [u.solved, u.tried]) for (const k of Object.keys(m)) if (k.startsWith('ac:')) delete m[k];
     u.recent = u.recent.filter(r => !r.k.startsWith('ac:'));
     u.acFrom = 0;
@@ -355,7 +384,9 @@ window.M = window.M || {};
     if (mark) return mark;
     return u && u.tried[key] ? 'tried' : '';
   }
-  const friendsWho = key => settings.friends.map(user).filter(u => u && u.solved[key]).map(u => u.info.handle);
+  // The name you gave a friend, or else the handle as its judge spells it.
+  const nameOf = p => { const u = user(p); return p.name || (u && u.info ? u.info.handle : p.cf || p.ac); };
+  const friendsWho = key => settings.friends.filter(p => { const u = user(p); return u && u.solved[key]; }).map(nameOf);
 
   // The unsolved problem someone touched most recently, within a week.
   function workingOn(u, days = 7) {
@@ -371,7 +402,7 @@ window.M = window.M || {};
   }
 
   M.store = {
-    settings: () => settings, save, clean, HANDLE, data, user, me, status, friendsWho, workingOn, people, uid,
+    settings: () => settings, save, clean, HANDLE, data, user, me, status, nameOf, friendsWho, workingOn, people, uid,
     replace(raw) { settings = clean(raw); save(); },
     // Everything this site keeps in the browser. Reload straight after, so that a running sync cannot write again.
     async wipe() {

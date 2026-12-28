@@ -2,20 +2,25 @@
 window.M = window.M || {};
 
 (function () {
-  const { esc, num, plural, ago, ext, chip, problem, problemLine, rankClass, verdict, tierCounts } = M.ui;
+  const { esc, num, plural, ago, ext, chip, problem, problemLine, nameClass, sites, ratingText, verdict, tierCounts } = M.ui;
   const S = M.store, DAY = 86400;
   M.pages = M.pages || {};
 
-  const nameOf = p => { const u = S.user(p); return u && u.info ? u.info.handle : p.cf || p.ac; };
+  const nameOf = S.nameOf;
   const handle = (p, link = true) => {
-    const u = S.user(p), cls = u && u.info ? rankClass(u.info.rating) : 'r-gray', n = esc(nameOf(p));
-    return link ? `<a class="handle ${cls}" href="#/friends/${encodeURIComponent(S.uid(p))}">${n}</a>` : `<span class="handle ${cls}">${n}</span>`;
+    const cls = nameClass(p, S.user(p)), n = esc(nameOf(p));
+    return link ? `<a class="handle ${cls}" title="${n}" href="#/friends/${encodeURIComponent(S.uid(p))}">${n}</a>` : `<span class="handle ${cls}">${n}</span>`;
   };
   function avatar(p) {
     const u = S.user(p), src = u && u.info && /^https:\/\//.test(u.info.photo) ? u.info.photo : '';
     const on = u && u.info && Date.now() / 1000 - u.info.seen < 600;
-    return `<span class="ava${on ? ' on' : ''}"${on ? ' title="Online on Codeforces"' : ''}>${src ? `<img src="${esc(src)}" alt="" data-i="${esc(nameOf(p)[0].toUpperCase())}" loading="lazy" referrerpolicy="no-referrer">` : esc(nameOf(p)[0].toUpperCase())}</span>`;
+    return `<span class="ava${on ? ' on' : ''}"${on ? ' title="Online on Codeforces"' : ''}>${src ? `<img src="${esc(src)}" alt="" data-i="${esc(initial(p))}" loading="lazy" referrerpolicy="no-referrer">` : esc(initial(p))}</span>`;
   }
+  const initial = p => [...nameOf(p)][0].toUpperCase();
+  // One line per site: its rating, and the handle where that is not already the name shown.
+  const ratings = p => sites(p, S.user(p)).map(x => `<span class="site">${x.site} ${ratingText(x)}${x.handle.toLowerCase() === nameOf(p).toLowerCase() ? '' : ` <i>${esc(x.handle)}</i>`}</span>`).join('');
+  const editButton = (p, text, cls = 'link') => `<button type="button" class="${cls}" data-act="edit-friend" data-id="${esc(S.uid(p))}">${text}</button>`;
+  const PENCIL = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 13.5l.7-3L11 2.7l2.3 2.3-7.8 7.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
   const solvedSince = (u, sec) => { let n = 0; for (const k in u.solved) if (u.solved[k] >= sec) n++; return n; };
 
   // Problems accepted per day over the last seven days, oldest first. Solving an old one again counts.
@@ -51,8 +56,8 @@ window.M = window.M || {};
 
   function row(p, mine) {
     const u = S.user(p), st = S.data.state[S.uid(p)] || {};
-    const who = `<td class="person">${avatar(p)}<div>${handle(p)}${mine ? ' <em>you</em>' : ''}<small>${!p.cf ? 'AtCoder only' : u && u.info ? (u.info.rating || 'Unrated') : ''}${st.busy ? ' Syncing…' : ''}</small></div></td>`;
-    const act = mine ? '<td></td>' : `<td class="act"><button type="button" class="ghost" data-remove="${esc(S.uid(p))}" aria-label="Remove ${esc(nameOf(p))}" title="Remove"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8"/></svg></button></td>`;
+    const who = `<td class="person">${avatar(p)}<div>${handle(p)}${mine ? ' <em>you</em>' : ''}<small>${ratings(p)}${mine || (p.cf && p.ac) ? '' : `<span class="site">${editButton(p, p.cf ? 'Add AtCoder handle' : 'Add Codeforces handle')}</span>`}${st.busy ? '<span class="site">Syncing…</span>' : ''}</small></div></td>`;
+    const act = mine ? '<td></td>' : `<td class="act"><button type="button" class="ghost" data-act="edit-friend" data-id="${esc(S.uid(p))}" aria-label="Edit ${esc(nameOf(p))}" title="Edit name and handles">${PENCIL}</button><button type="button" class="ghost" data-remove="${esc(S.uid(p))}" aria-label="Remove ${esc(nameOf(p))}" title="Remove"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8"/></svg></button></td>`;
     if (!u) return `<tr>${who}<td colspan="3">${st.error ? `<span class="err">${esc(st.error)}.</span>` : '<span class="dim">Reading submissions…</span>'}</td>${act}</tr>`;
     return `<tr>${who}<td data-l="Working on">${working(u)}</td><td data-l="Last solved">${latest(u)}</td><td data-l="Last 7 days">${week(u)}${st.error ? `<small class="err">${esc(st.error)}</small>` : ''}</td>${act}</tr>`;
   }
@@ -81,7 +86,7 @@ window.M = window.M || {};
   }
 
   let root, timer;
-  const addForm = `<form class="add" data-form="friend"><div><label for="f-cf">Codeforces handle</label><input id="f-cf" name="cf" autocomplete="off" spellcheck="false"></div>
+  const addForm = `<form class="add" data-form="friend"><div><label for="f-name">Name <span class="dim">(optional)</span></label><input id="f-name" name="name_" maxlength="30" autocomplete="off" spellcheck="false"></div><div><label for="f-cf">Codeforces handle</label><input id="f-cf" name="cf" autocomplete="off" spellcheck="false"></div>
     <div><label for="f-ac">AtCoder handle</label><input id="f-ac" name="ac" autocomplete="off" spellcheck="false"></div><button class="btn">Add friend</button></form>`;
 
   function paint() {
@@ -91,7 +96,7 @@ window.M = window.M || {};
       return;
     }
     const people = [...s.friends].sort((a, b) => { const t = p => { const u = S.user(p); return u && u.recent[0] ? u.recent[0].t : 0; }; return t(b) - t(a); });
-    box.innerHTML = `<div class="scroll plain"><table class="people"><thead><tr><th scope="col">Friend</th><th scope="col">Working on</th><th scope="col">Last solved</th><th scope="col">Solved, last 7 days</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
+    box.innerHTML = `<div class="scroll plain"><table class="people"><thead><tr><th scope="col">Friend</th><th scope="col">Working on</th><th scope="col">Last solved</th><th scope="col">Solved, last 7 days</th><th scope="col"><span class="sr">Edit or remove</span></th></tr></thead>
       <tbody>${people.map(p => row(p)).join('')}${s.me.cf || s.me.ac ? row(s.me, true) : ''}</tbody></table></div>
       <section class="feed"><div class="bar"><h2>Activity</h2><div class="seg" role="group" aria-label="Activity filter">${[['all', 'All'], ['solved', 'Solved'], ['tried', 'Still trying']].map(([k, l]) => `<button type="button" data-feed="${k}" aria-pressed="${feedMode === k}">${l}</button>`).join('')}</div></div>${feed()}</section>`;
   }
@@ -129,7 +134,7 @@ window.M = window.M || {};
     const p = S.people().find(x => S.uid(x) === S.uid(who));
     if (!p) { fr.innerHTML = `<p class="crumb"><a href="#/friends">Friends</a></p><div class="empty"><h2>${esc(who)} is not in your friends list</h2><p>Add the handle on the Friends page first.</p><a class="btn" href="#/friends">Go to Friends</a></div>`; return; }
     const my = S.settings().me, u = S.user(p), me = S.me(), mine = (my.cf || my.ac) && S.uid(my) === S.uid(p), st = S.data.state[S.uid(p)] || {};
-    if (!u || (p.cf && !S.data.ready)) { fr.innerHTML = `<p class="crumb"><a href="#/friends">Friends</a></p><h1>${esc(p.cf || p.ac)}</h1><p class="note">${st.error ? esc(st.error) + '.' : 'Reading submissions…'}</p>`; return; }
+    if (!u || (p.cf && !S.data.ready)) { fr.innerHTML = `<p class="crumb"><a href="#/friends">Friends</a></p><h1>${esc(nameOf(p))}</h1><p class="note">${st.error ? esc(st.error) + '.' : 'Reading submissions…'}</p>`; return; }
     const both = x => { const a = tierCounts(x), b = tierCounts(x, S.data.at); return a.map((n, i) => n + b[i]); };
     const T = both(u), Y = both(me), max = Math.max(1, ...T, ...(mine ? [] : Y)), compare = me && !mine;
     const total = Object.keys(u.solved).length, wk = S.workingOn(u, 30).slice(0, 8), month = solvedSince(u, Date.now() / 1000 - 30 * DAY);
@@ -137,13 +142,14 @@ window.M = window.M || {};
     const item = (k, t, extra) => `<li>${problemLine(k, names[k])}<small>${extra || ''}${ago(t)}</small></li>`;
     let gap = [];
     if (compare) {
-      const level = me.info.rating || 1200;
+      const level = me.info.rating || (me.acInfo && me.acInfo.rating ? M.grade.atcoder(me.acInfo.rating).level : 1200);
       // Only judges you have a handle for: elsewhere we cannot tell what you have solved.
       gap = Object.keys(u.solved).filter(k => my[k.slice(0, 2)] && S.status(k) !== 'solved').map(k => S.data.byKey.get(k) || S.data.at.byKey.get(k)).filter(x => x && x.grade)
         .sort((a, b) => Math.abs(a.grade.level - level - 100) - Math.abs(b.grade.level - level - 100));
     }
     fr.innerHTML = `<p class="crumb"><a href="#/friends">Friends</a></p>
-      <div class="profile">${avatar(p)}<div><h1>${handle(p, false)}</h1><p>${u.info.rating ? `${u.info.rating}, best ${u.info.max}. ` : p.cf ? 'Unrated. ' : ''}${num(total)} solved, ${num(month)} new in the last 30 days. ${[p.cf && ext('https://codeforces.com/profile/' + encodeURIComponent(p.cf), 'Codeforces profile'), p.ac && ext('https://atcoder.jp/users/' + encodeURIComponent(p.ac), 'AtCoder profile')].filter(Boolean).join(', ')}</p></div></div>
+      <div class="profile">${avatar(p)}<div><h1>${handle(p, false)}</h1>${sites(p, u).map(x => `<p>${x.site} ${ext(x.url, esc(x.handle))}${ratingText(x) ? ', ' + ratingText(x) : ''}${x.best ? `, best ${x.best}` : ''}</p>`).join('')}
+        <p>${num(total)} solved, ${num(month)} new in the last 30 days.${mine ? '' : ' ' + editButton(p, 'Edit name and handles')}</p></div></div>
       ${st.error ? `<p class="note warn">${esc(st.error)}.</p>` : ''}
       <section><h2>Solved by hardness</h2>${compare ? `<p class="key"><span><i class="k1"></i>${esc(nameOf(p))}</span><span><i class="k2"></i>You</span></p>` : ''}
         <div class="cmp">${M.grade.TIERS.map(t => `<div class="cr"><span class="t${t.n} lab"><b>${t.n}</b> ${t.name}</span><div>
@@ -155,7 +161,7 @@ window.M = window.M || {};
   }
   M.pages.friend = {
     title: 'Friend',
-    mount(el, arg) { fr = el; who = arg; gapShown = 25; document.title = arg.replace(/^@/, '') + ' · Road to IOI and EGOI'; paintOne(); S.syncStale(90e3); startPolling(); },
+    mount(el, arg) { fr = el; who = arg; gapShown = 25; const p = S.people().find(x => S.uid(x) === S.uid(arg)); document.title = (p ? nameOf(p) : arg.replace(/^@/, '')) + ' · Road to IOI and EGOI'; paintOne(); S.syncStale(90e3); startPolling(); },
     update: paintOne, leave: stopPolling,
     click(t) { if (t.closest('[data-gap]')) { gapShown += 25; paintOne(); } }
   };

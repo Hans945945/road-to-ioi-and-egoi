@@ -20,7 +20,7 @@
 
   function header() {
     const me = S.settings().me.cf || S.settings().me.ac, u = S.me(), b = $('#account');
-    b.innerHTML = me ? `<span class="handle ${u && u.info ? M.ui.rankClass(u.info.rating) : ''}">${esc(u && u.info ? u.info.handle : me)}</span>` : 'Add your handle';
+    b.innerHTML = me ? `<span class="handle ${u && u.info ? M.ui.nameClass(S.settings().me, u) : ''}">${esc(u && u.info ? u.info.handle : me)}</span>` : 'Add your handle';
     b.setAttribute('aria-label', me ? `Settings for ${me}` : 'Add your handle');
   }
   M.refresh = () => { header(); if (page) page.update(); };
@@ -38,28 +38,69 @@
     M.refresh();
     return '';
   }
-  function addFriend(form) {
-    const cf = tidy(form.cf.value), ac = tidy(form.ac.value), s = S.settings();
-    if (!cf && !ac) return toast('Enter a Codeforces or an AtCoder handle.');
-    if (cf && !S.HANDLE.test(cf)) return toast('That does not look like a Codeforces handle.');
-    if (ac && !S.HANDLE.test(ac)) return toast('That does not look like an AtCoder handle.');
-    const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
-    if (same(cf, s.me.cf) || same(ac, s.me.ac)) return toast('That is your own handle.');
-    const known = s.friends.find(f => same(f.cf, cf) || same(f.ac, ac));
-    if (known && (!cf || same(known.cf, cf)) && (!ac || same(known.ac, ac))) return toast(`${known.cf || known.ac} is already in your list.`);
-    const f = known || { cf: '', ac: '' };
-    if (known && S.uid({ cf: cf || f.cf, ac: ac || f.ac }) !== S.uid(f)) S.forget(f);
-    f.cf = cf || f.cf; f.ac = ac || f.ac;
-    if (!known) s.friends.push(f);
-    S.save(); form.reset(); form.cf.focus();
-    S.syncUser(f).then(() => {
-      const st = S.data.state[S.uid(f)];
-      if (!known && st && st.error === 'No such Codeforces handle') {
-        s.friends = s.friends.filter(x => x !== f); S.save(); S.forget(f); M.refresh();
-        toast(`There is no Codeforces user called ${cf}.`);
-      }
-    });
+  const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+  const clean = f => S.clean({ friends: [f] }).friends[0] || { cf: '', ac: '', name: '' };
+
+  /* Save a new friend (f is null) or a change to one. Returns what is wrong, or ''.
+   * If a handle already sits on another entry for the same person, the two are combined. */
+  function saveFriend(f, { name, cf, ac }) {
+    const s = S.settings();
+    if (!cf && !ac) return 'Enter a Codeforces or an AtCoder handle.';
+    if (cf && !S.HANDLE.test(cf)) return 'That does not look like a Codeforces handle.';
+    if (ac && !S.HANDLE.test(ac)) return 'That does not look like an AtCoder handle.';
+    if (same(cf, s.me.cf) || same(ac, s.me.ac)) return 'That is your own handle.';
+    const twins = s.friends.filter(x => x !== f && (same(x.cf, cf) || same(x.ac, ac)));
+    const other = twins.find(x => (x.cf && !same(x.cf, cf)) || (x.ac && !same(x.ac, ac)));
+    if (other) return `${same(other.cf, cf) ? cf : ac} already belongs to ${S.nameOf(other)}.`;
+
+    const before = [...s.friends], old = f && { ...f }, oldId = f && S.uid(f), next = clean({ name, cf, ac });
+    if (!next.name) next.name = (twins.find(x => x.name) || {}).name || '';
+    const p = Object.assign(f || {}, next), id = S.uid(p);
+    s.friends = s.friends.filter(x => !twins.includes(x));
+    if (!f) s.friends.push(p);
+    S.save();
+    for (const x of new Set([oldId, ...twins.map(x => S.uid(x))])) if (x && x !== id) S.forget(x);
+    if (f && oldId !== id && location.hash === '#/friends/' + encodeURIComponent(oldId)) location.replace('#/friends/' + encodeURIComponent(id));
+    if (twins.length) toast(`Combined two entries for ${S.nameOf(p)}.`);
     M.refresh();
+
+    if (f && same(old.cf, p.cf) === !!(old.cf || p.cf) && same(old.ac, p.ac) === !!(old.ac || p.ac)) return '';   // only the name changed
+    (async () => {
+      await S.syncUser(p);
+      // A sync that was already running may have started before the new handle was there.
+      const u = S.user(p);
+      if (s.friends.includes(p) && u && (u.acHandle || '') !== p.ac) await S.syncUser(p);
+      const st = S.data.state[id];
+      if (!st || st.error !== 'No such Codeforces handle' || !s.friends.includes(p) || S.uid(p) !== id || (old && same(old.cf, cf))) return;
+      // Put things back as they were, rather than keep a handle that does not exist.
+      s.friends = before; if (f) Object.assign(f, old);
+      S.save(); S.forget(id);
+      if (f && location.hash === '#/friends/' + encodeURIComponent(id)) location.replace('#/friends/' + encodeURIComponent(oldId));
+      M.refresh(); toast(`There is no Codeforces user called ${cf}.`);
+      for (const x of [f, ...twins]) if (x) S.syncUser(x);
+    })();
+    return '';
+  }
+  function addFriend(form) {
+    const cf = tidy(form.cf.value), ac = tidy(form.ac.value), name = form.name_.value, s = S.settings();
+    const known = s.friends.find(f => same(f.cf, cf) || same(f.ac, ac));
+    if (known && !name.trim() && (!cf || same(known.cf, cf)) && (!ac || same(known.ac, ac))) return toast(`${S.nameOf(known)} is already in your list.`);
+    const err = saveFriend(known || null, known ? { name: name.trim() ? name : known.name, cf: cf || known.cf, ac: ac || known.ac } : { name, cf, ac });
+    if (err) return toast(err);
+    form.reset(); form.name_.focus();
+  }
+  function openFriend(id) {
+    const f = S.settings().friends.find(x => S.uid(x) === id);
+    if (!f) return;
+    dlg.innerHTML = `<form data-form="edit-friend" data-id="${esc(id)}" novalidate><h2 id="settings-title">Edit friend</h2>
+      <label for="e-name">Name <span class="dim">(optional, only you see it)</span></label><input id="e-name" name="name_" maxlength="30" value="${esc(f.name)}" placeholder="${esc(f.cf || f.ac)}" autocomplete="off" spellcheck="false">
+      <label for="e-cf">Codeforces handle</label><input id="e-cf" name="cf" value="${esc(f.cf)}" autocomplete="off" spellcheck="false">
+      <label for="e-ac">AtCoder handle</label><input id="e-ac" name="ac" value="${esc(f.ac)}" autocomplete="off" spellcheck="false">
+      <p class="err" id="s-err" role="alert"></p>
+      <div class="row"><button class="btn">Save</button><button type="button" class="btn quiet" data-act="close">Cancel</button></div></form>`;
+    dlg.showModal();
+    const empty = !f.cf ? '#e-cf' : !f.ac ? '#e-ac' : '#e-name';
+    $(empty).focus();
   }
 
   /* ---------- settings ---------- */
@@ -95,6 +136,7 @@
     if (a) {
       const act = a.dataset.act;
       if (act === 'settings') openSettings();
+      else if (act === 'edit-friend') openFriend(a.dataset.id);
       else if (act === 'close') dlg.close();
       else if (act === 'export') exportData();
       else if (act === 'retry') { S.data.error = ''; M.refresh(); S.retry(); }
@@ -123,6 +165,11 @@
     if (!kind) return;
     e.preventDefault();
     if (kind === 'friend') addFriend(f);
+    else if (kind === 'edit-friend') {
+      const p = S.settings().friends.find(x => S.uid(x) === f.dataset.id);
+      const err = p ? saveFriend(p, { name: f.name_.value, cf: tidy(f.cf.value), ac: tidy(f.ac.value) }) : '';
+      if (err) $('#s-err').textContent = err; else dlg.close();
+    }
     else if (kind === 'me') { document.activeElement.blur(); const h = tidy(f.handle.value), me = S.settings().me, cf = f.dataset.judge === 'cf'; const err = await setMe(cf ? h : me.cf, cf ? me.ac : h); if (err) toast(err); }
     else if (kind === 'settings') { const err = await setMe(tidy(f.cf.value), tidy(f.ac.value)); if (err) $('#s-err').textContent = err; else dlg.close(); }
   });

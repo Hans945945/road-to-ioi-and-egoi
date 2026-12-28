@@ -4,7 +4,7 @@ window.M = window.M || {};
 M.pages = M.pages || {};
 
 (function () {
-  const { esc, num, chip, ext, ago, date, tierCounts } = M.ui;
+  const { esc, num, chip, ext, ago, date, tierCounts, acClass } = M.ui;
   const S = M.store;
   const byIndex = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
@@ -71,7 +71,7 @@ M.pages = M.pages || {};
   };
 
   /* =================================================================== AtCoder */
-  const A_COLOUR = d => d < 400 ? 'r-gray' : d < 800 ? 'a-brown' : d < 1200 ? 'r-green' : d < 1600 ? 'r-cyan' : d < 2000 ? 'r-blue' : d < 2400 ? 'a-yellow' : d < 2800 ? 'r-orange' : 'r-red';
+
   const family = c => {
     const m = /^(abc|arc|agc|awc|ahc)\d+$/.exec(c.id);
     if (m) return m[1];
@@ -98,7 +98,7 @@ M.pages = M.pages || {};
     url: p => `https://atcoder.jp/contests/${encodeURIComponent(p.c)}/tasks/${encodeURIComponent(p.id)}`,
     label: p => /^(abc|arc|agc|awc)/.test(p.c) ? p.c.toUpperCase() + ' ' + p.i : p.c + ' ' + p.i,
     search: 'Name or number, e.g. abc138 d', hasTags: false, hasOdds: false,
-    valueHead: 'Difficulty', value: p => p.d == null ? '<span class="dim">none</span>' : `<span class="${A_COLOUR(M.grade.shown(p.d))}">${M.grade.shown(p.d)}</span>`,
+    valueHead: 'Difficulty', value: p => p.d == null ? '<span class="dim">none</span>' : `<span class="${acClass(M.grade.shown(p.d))}">${M.grade.shown(p.d)}</span>`,
     shortName(n, c) {
       const m = /^(abc|arc|agc|awc|ahc)(\d+)$/.exec(c.id);
       return m ? m[1].toUpperCase() + m[2] : n.replace(/\s*[（(]?過去問[)）]?/, '');
@@ -261,7 +261,8 @@ M.pages = M.pages || {};
       if (st.error && (!st.judge || st.judge === src.handle)) return `<p class="note warn">Could not sync ${esc(h)}: ${esc(st.error)}. <button type="button" class="link" data-act="sync-me">Try again</button></p>`;
       if (!u) return `<p class="note">Reading ${esc(h)}'s submissions…</p>`;
       const n = Object.keys(u.solved).filter(k => src.set().byKey.has(k)).length;
-      return `<p class="note"><b>${num(n)}</b> of ${num(problems().length)} solved. ${st.busy ? 'Syncing…' : `Synced ${ago(u.syncedAt / 1000)}. <button type="button" class="link" data-act="sync-me">Sync now</button>`}</p>`;
+      const site = M.ui.sites(S.settings().me, u).find(x => x.site === src.title), rate = site && site.known ? `Your rating: ${M.ui.ratingText(site)}. ` : '';
+      return `<p class="note"><b>${num(n)}</b> of ${num(problems().length)} solved. ${rate}${st.busy ? 'Syncing…' : `Synced ${ago(u.syncedAt / 1000)}. <button type="button" class="link" data-act="sync-me">Sync now</button>`}</p>`;
     }
 
     function paintBody() {
