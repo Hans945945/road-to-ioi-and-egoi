@@ -140,6 +140,7 @@ th { text-align: left; font-weight: 500; color: var(--muted); font-size: 13px; }
 .list tr.solved td { background: var(--ok); } .list tr.solved .st { color: var(--ok-ink); }
 .list tr.tried td, .list tr.solving td { background: var(--try); } .list tr.tried .st, .list tr.solving .st { color: var(--try-ink); }
 .list tr.picked td { border-top: 2px solid var(--ink) !important; border-bottom: 2px solid var(--ink); }
+.count { gap: 8px 16px; } .count .chip { vertical-align: baseline; } .count .btn { flex: none; } .picks { margin-top: 24px; } .picks h2 { margin-bottom: 10px; } .picks .nm { width: auto; } .picks th:nth-child(3), .picks td:nth-child(3), .picks th.n, .picks td.n { width: 104px; }
 .guide .st { width: 140px; } .guide .st select { padding: 3px 6px; font-size: 14px; color: var(--ink); font-weight: 400; } .guide .auto { padding-left: 7px; font-size: 14px; } .guide .jd { white-space: nowrap; font-size: 14px; }
 
 /* friends */
@@ -203,6 +204,6 @@ dialog form { padding: 24px; } dialog h2 { margin-bottom: 14px; } dialog label:n
   .grid thead th:first-child { width: 104px; }
   .people thead { display: none; } .people tr { display: grid; grid-template-columns: 1fr auto; padding: 10px 0; } .people tbody tr + tr { border-top: 1px solid var(--line); } .people tbody tr + tr td { border: 0; } .people td { padding: 5px 14px; width: auto !important; } .people td[data-l], .people td[colspan] { grid-column: 1 / -1; } .people td[data-l]::before { content: attr(data-l); display: block; font-size: 13px; color: var(--muted); } .people .act { grid-row: 1; grid-column: 2; }
   .ev { grid-template-columns: auto 1fr; } .ev .pline { grid-column: 1 / -1; } .rest { grid-column: 1 / -1; text-align: left; } .cols, .plist.two { display: block; columns: 1; } .add > div, .add input { width: 100%; } .cr { grid-template-columns: 96px 1fr; }
-  .list .nm { min-width: 170px; }
+  .list .nm { min-width: 170px; } .picks th:first-child, .picks .st { display: none; } .picks .list th, .picks .list td { padding: 8px 10px; } .picks th:nth-child(3), .picks td:nth-child(3), .picks th.n, .picks td.n { width: 72px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
