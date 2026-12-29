@@ -45,6 +45,21 @@ window.M = window.M || {};
     return `<span class="pline">${chip(p.grade)}${ext(p.url, `<span class="pid">${esc(p.label)}</span> ${esc(p.name)}`)}</span>`;
   }
 
+  /* Marking a problem. app.js handles both controls, on every page. */
+  const BUBBLE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><g stroke="currentColor" stroke-width="1.4"><ellipse cx="8.4" cy="6" rx="6.4" ry="4.6"/><circle cx="4.2" cy="12.2" r="1.3"/></g><circle cx="1.9" cy="14.7" r=".9" class="dot"/></svg>';
+  function thinkButton(key, name) {
+    const on = S().isThinking(key);
+    if (S().settings().marks[key] === 'solved') return '';   // solved by hand: a second mark would replace the first
+    return `<button type="button" class="think" data-act="think" data-key="${esc(key)}" aria-pressed="${on}" aria-label="Thinking about ${esc(name)}" title="${on ? 'Remove from Thinking' : 'Mark as thinking'}">${BUBBLE}</button>`;
+  }
+  const PSTATE = [['', 'Not started'], ['solving', 'Thinking'], ['solved', 'Solved'], ['skipped', 'Skipped']];
+  function progress(key, name) {
+    const me = S().me();
+    if (me && me.solved[key]) return `<span class="auto"><span title="Read from your submissions">Solved</span>${thinkButton(key, name)}</span>`;
+    const cur = S().settings().marks[key] || '';
+    return `<select data-mark="${esc(key)}" aria-label="Your progress on ${esc(name)}">${PSTATE.map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${!k && me && me.tried[key] ? 'Tried' : l}</option>`).join('')}</select>`;
+  }
+
   // Codeforces' own rank colours, because people already know them.
   function rankClass(r) {
     return r >= 2400 ? 'r-red' : r >= 2100 ? 'r-orange' : r >= 1900 ? 'r-violet' : r >= 1600 ? 'r-blue' : r >= 1400 ? 'r-cyan' : r >= 1200 ? 'r-green' : 'r-gray';
@@ -96,5 +111,5 @@ window.M = window.M || {};
       : '<div class="empty loading"><p>Loading problems from Codeforces…</p></div>';
   }
 
-  M.ui = { esc, num, plural, ago, date, chip, problem, problemLine, ext, rankClass, acClass, sites, ratingText, nameClass, verdict, tierCounts, toast, dataProblem };
+  M.ui = { esc, num, plural, ago, date, chip, problem, problemLine, BUBBLE, thinkButton, progress, ext, rankClass, acClass, sites, ratingText, nameClass, verdict, tierCounts, toast, dataProblem };
 })();

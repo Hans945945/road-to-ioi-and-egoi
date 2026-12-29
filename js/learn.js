@@ -70,14 +70,7 @@ window.M = window.M || {};
 
   /* ---------- topic ---------- */
   let page, topic;
-  const PSTATE = [['', 'Not started'], ['solving', 'Solving'], ['solved', 'Solved'], ['skipped', 'Skipped']];
 
-  function progress(p) {
-    const me = S.me(), auto = me && me.solved[p.key];
-    if (auto) return '<span class="auto" title="Read from your submissions">Solved</span>';
-    const cur = S.settings().marks[p.key] || '';
-    return `<select data-mark="${esc(p.key)}" aria-label="Your progress on ${esc(p.name)}">${PSTATE.map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${!k && me && me.tried[p.key] ? 'Tried' : l}</option>`).join('')}</select>`;
-  }
   function problemRows() {
     const list = topic.problems.map(p => {
       const info = problem(p.key, p.name);
@@ -87,7 +80,7 @@ window.M = window.M || {};
     const friends = S.settings().friends.length, warm = list.filter(p => !p.from), oi = list.filter(p => p.from);
     const row = p => {
       const st = S.status(p.key), who = S.friendsWho(p.key);
-      return `<tr class="${st}"><td class="st">${progress(p)}</td><td class="nm">${ext(p.info.url, esc(p.name))}${p.from ? `<small class="dim">${esc(p.from)}</small>` : ''}</td><td>${chip(p.grade)}</td><td class="jd">${JUDGE[p.judge]} <span class="pid">${esc(p.judge === 'cf' ? p.id : p.from ? '' : p.judge === 'ac' ? p.info.label : '')}</span></td>${friends ? `<td class="fr">${esc(who.join(', '))}</td>` : ''}</tr>`;
+      return `<tr class="${st}"><td class="st">${M.ui.progress(p.key, p.name)}</td><td class="nm">${ext(p.info.url, esc(p.name))}${p.from ? `<small class="dim">${esc(p.from)}</small>` : ''}</td><td>${chip(p.grade)}</td><td class="jd">${JUDGE[p.judge]} <span class="pid">${esc(p.judge === 'cf' ? p.id : p.from ? '' : p.judge === 'ac' ? p.info.label : '')}</span></td>${friends ? `<td class="fr">${esc(who.join(', '))}</td>` : ''}</tr>`;
     };
     const group = (title, note, l) => l.length ? `<tbody>${warm.length && oi.length ? `<tr class="grp"><th scope="rowgroup" colspan="${friends ? 5 : 4}">${title} <span>${note}</span></th></tr>` : ''}${l.map(row).join('')}</tbody>` : '';
     return `<div class="scroll plain"><table class="list guide"><thead><tr><th scope="col">Progress</th><th scope="col">Problem</th><th scope="col">Hardness</th><th scope="col">Judge</th>${friends ? '<th scope="col">Friends</th>' : ''}</tr></thead>${group('Warm-ups', 'to get the technique working', warm)}${group('Olympiad problems', 'from contests since 2016', oi)}</table></div>`;
@@ -129,8 +122,7 @@ window.M = window.M || {};
     update() { if (topic && !page.querySelector('#tprob select:focus')) paintTopic(); },
     changeEv(t) {
       const s = S.settings();
-      if (t.dataset.mark) { const k = t.dataset.mark; if (t.value) s.marks[k] = t.value; else delete s.marks[k]; S.save(); paintTopic(); const again = page.querySelector(`[data-mark="${CSS.escape(k)}"]`); if (again) again.focus(); }
-      else if (t.dataset.topic) { if (t.value) s.topics[t.dataset.topic] = t.value; else delete s.topics[t.dataset.topic]; S.save(); page.querySelector('aside nav').innerHTML = side(); }
+      if (t.dataset.topic) { if (t.value) s.topics[t.dataset.topic] = t.value; else delete s.topics[t.dataset.topic]; S.save(); page.querySelector('aside nav').innerHTML = side(); }
     }
   };
 

@@ -4,7 +4,7 @@ window.M = window.M || {};
 M.pages = M.pages || {};
 
 (function () {
-  const { esc, num, chip, ext, ago, date, tierCounts, acClass } = M.ui;
+  const { esc, num, chip, ext, ago, date, tierCounts, acClass, thinkButton } = M.ui;
   const S = M.store;
   const byIndex = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
@@ -114,7 +114,8 @@ M.pages = M.pages || {};
 
   /* ================================================================ the engine */
   const ORDERS = [['new1', 'Newest first'], ['new-1', 'Oldest first'], ['hard1', 'Easiest first'], ['hard-1', 'Hardest first'], ['solves1', 'Most solved'], ['solves-1', 'Least solved'], ['name1', 'Name, A to Z'], ['name-1', 'Name, Z to A']];
-  const WORD = { solved: 'Solved', tried: 'Tried', solving: 'Solving', skipped: 'Skipped', '': '' };
+  const WORD = { solved: 'Solved', tried: 'Tried', solving: 'Thinking', skipped: 'Skipped', '': '' };
+  const statusCell = (p, st) => `<td class="st"><span>${thinkButton(p.key, p.n)}<span class="w">${WORD[st]}</span></span></td>`;
 
   function makePage(src) {
     const v = { view: 'table', tab: src.tabs[0][0], hideDone: false, showGrade: true, q: '', lo: 1, hi: 10, status: '', tag: '', tags: false, sort: 'new', dir: 1 };
@@ -154,7 +155,7 @@ M.pages = M.pages || {};
       const tag = from ? `<span class="from" title="${src.fromTip}">${esc(from)} ${esc(i)}</span>` : showIndex ? `<span class="sub">${esc(i)}</span>` : '';
       return `<div class="pc ${st}">
         ${ext(src.url(p), esc(p.n), 'pn')}
-        <div class="pm">${v.showGrade ? chip(p.grade) : ''}${tag}${who.length ? `<span class="who" title="Solved by ${esc(who.join(', '))}">${who.length === 1 ? esc(who[0]) : who.length + ' friends'}</span>` : ''}</div>
+        <div class="pm">${v.showGrade ? chip(p.grade) : ''}${tag}${who.length ? `<span class="who" title="Solved by ${esc(who.join(', '))}">${who.length === 1 ? esc(who[0]) : who.length + ' friends'}</span>` : ''}${thinkButton(p.key, p.n)}</div>
       </div>`;
     }
 
@@ -194,7 +195,7 @@ M.pages = M.pages || {};
         if (q && !(p.n.toLowerCase().includes(q) || (p.c + p.i).toLowerCase().startsWith(code))) return false;
         if (v.status) {
           const s = S.status(p.key);
-          if (v.status === 'todo' ? s === 'solved' : v.status === 'friends' ? s === 'solved' || !S.friendsWho(p.key).length : v.status === 'tried' ? !['tried', 'solving'].includes(s) : s !== v.status) return false;
+          if (v.status === 'todo' ? s === 'solved' : v.status === 'solving' ? !S.isThinking(p.key) : v.status === 'friends' ? s === 'solved' || !S.friendsWho(p.key).length : v.status === 'tried' ? !(s === 'tried' || (s === 'solving' && S.me() && S.me().tried[p.key])) : s !== v.status) return false;
         }
         return true;
       });
@@ -211,7 +212,7 @@ M.pages = M.pages || {};
       const row = p => {
         const st = S.status(p.key), who = S.friendsWho(p.key);
         return `<tr class="${st}${p.key === picked ? ' picked' : ''}">
-          <td class="st">${WORD[st]}</td>
+          ${statusCell(p, st)}
           <td class="nm">${ext(src.url(p), `<span class="pid">${esc(src.label(p))}</span> ${esc(p.n)}`)}${v.tags && p.g.length ? `<small>${esc(p.g.join(', '))}</small>` : ''}</td>
           <td>${chip(p.grade)}</td>
           <td class="n">${src.value(p)}</td>
@@ -250,7 +251,7 @@ M.pages = M.pages || {};
       }
       const row = ({ k, why }) => {
         const p = src.set().byKey.get(k), s = S.status(k);
-        return p ? `<tr class="${s}"><td class="st">${WORD[s]}</td><td class="nm">${ext(src.url(p), `<span class="pid">${esc(src.label(p))}</span> ${esc(p.n)}`)}<small>${esc(why)}</small></td><td>${chip(p.grade)}</td><td class="n">${src.value(p)}</td></tr>` : '';
+        return p ? `<tr class="${s}">${statusCell(p, s)}<td class="nm">${ext(src.url(p), `<span class="pid">${esc(src.label(p))}</span> ${esc(p.n)}`)}<small>${esc(why)}</small></td><td>${chip(p.grade)}</td><td class="n">${src.value(p)}</td></tr>` : '';
       };
       const basis = recs.total ? `Based on ${M.ui.plural(recs.live, 'contest solve')} and ${num(recs.total - recs.live)} in practice` : 'You have no solves yet, so these are problems to start with';
       const missing = mine[src.handle] ? '' : ` Add your ${src.title} handle in <button type="button" class="link" data-act="settings">Settings</button> so problems you have already solved there are left out.`;
@@ -275,7 +276,7 @@ M.pages = M.pages || {};
       return `<div class="bar">${sw}
         <input type="search" id="q" placeholder="${src.search}" aria-label="Search problems" value="${esc(v.q)}">
         <span class="range"><select data-f="lo" aria-label="Lowest hardness">${opts(tiers, v.lo)}</select> to <select data-f="hi" aria-label="Highest hardness">${opts(tiers, v.hi)}</select></span>
-        <select data-f="status" aria-label="Status">${opts([['', 'Any status'], ['todo', 'Not solved'], ['tried', 'Tried, not solved'], ['solved', 'Solved'], ['friends', 'Friends solved, I have not']], v.status)}</select>
+        <select data-f="status" aria-label="Status">${opts([['', 'Any status'], ['todo', 'Not solved'], ['solving', 'Thinking'], ['tried', 'Tried, not solved'], ['solved', 'Solved'], ['friends', 'Friends solved, I have not']], v.status)}</select>
         ${src.hasTags ? `<select data-f="tag" aria-label="Tag">${opts([['', 'Any tag'], ...tags.map(t => [t, t])], v.tag)}</select>` : ''}
         <select data-f="order" aria-label="Sort by">${opts(ORDERS, v.sort + v.dir)}</select>
         ${src.hasTags ? check('tags', 'Show tags') : ''}</div>`;

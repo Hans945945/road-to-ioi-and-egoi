@@ -10,7 +10,8 @@ window.M = window.M || {};
   /* ---------- settings (localStorage) ---------- */
   const LS = 'mohs.settings';
   const HANDLE = /^[A-Za-z0-9_.\-]{2,32}$/;
-  const defaults = () => ({ me: { cf: '', ac: '' }, friends: [], marks: {}, topics: {}, theme: '', prefs: {} });
+  const defaults = () => ({ me: { cf: '', ac: '' }, friends: [], marks: {}, since: {}, topics: {}, theme: '', prefs: {} });
+  // 'solving' is shown as "Thinking". since: {key: sec} says when each of those was marked.
   const MARKS = ['solving', 'solved', 'skipped'];
   const TOPIC_MARKS = ['reading', 'practicing', 'done'];
 
@@ -31,6 +32,7 @@ window.M = window.M || {};
     d.friends = (Array.isArray(raw.friends) ? raw.friends : []).map(p => ({ ...person(p), name: label(p && p.name) }))
       .filter(f => (f.cf || f.ac) && !seen.has(uid(f)) && seen.add(uid(f)));
     d.marks = pick(raw.marks, MARKS);
+    d.since = Object.fromEntries(Object.entries(raw.since && typeof raw.since === 'object' ? raw.since : {}).filter(([k, t]) => d.marks[k] === 'solving' && Number.isFinite(t) && t > 0));
     d.topics = pick(raw.topics, TOPIC_MARKS);
     d.theme = ['light', 'dark'].includes(raw.theme) ? raw.theme : '';
     d.prefs = raw.prefs && typeof raw.prefs === 'object' ? raw.prefs : {};
@@ -39,6 +41,12 @@ window.M = window.M || {};
   let settings;
   try { settings = clean(JSON.parse(localStorage.getItem(LS))); } catch { settings = defaults(); }
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(settings)); } catch { /* private mode: keep going in memory */ } };
+  // Another tab saved something: take it over, so that this tab does not write its older copy back.
+  addEventListener('storage', e => {
+    if (e.key !== LS || !e.newValue) return;
+    try { settings = clean(JSON.parse(e.newValue)); } catch { return; }
+    emit();
+  });
 
   /* ---------- cache (IndexedDB, falling back to memory) ---------- */
   const mem = new Map();
@@ -389,6 +397,16 @@ window.M = window.M || {};
     if (mark) return mark;
     return u && u.tried[key] ? 'tried' : '';
   }
+  function mark(key, value) {
+    const { marks, since } = settings;
+    if (value === 'solving') { if (marks[key] !== 'solving' || !since[key]) since[key] = Math.floor(Date.now() / 1000); } else delete since[key];
+    if (value) marks[key] = value; else delete marks[key];
+    save();
+  }
+  // Thinking is only ever set and cleared by hand: a solve reported by a judge does not clear it.
+  const isThinking = key => settings.marks[key] === 'solving';
+  const thinking = () => Object.keys(settings.marks).filter(isThinking)   // the latest first
+.sort((a, b) => (settings.since[b] || 0) - (settings.since[a] || 0));
   // The name you gave a friend, or else the handle as its judge spells it.
   const nameOf = p => { const u = user(p); return p.name || (u && u.info ? u.info.handle : p.cf || p.ac); };
   const friendsWho = key => settings.friends.filter(p => { const u = user(p); return u && u.solved[key]; }).map(nameOf);
@@ -407,7 +425,7 @@ window.M = window.M || {};
   }
 
   M.store = {
-    settings: () => settings, save, clean, HANDLE, data, user, me, status, nameOf, friendsWho, workingOn, people, uid,
+    settings: () => settings, save, clean, HANDLE, data, user, me, status, mark, isThinking, thinking, nameOf, friendsWho, workingOn, people, uid,
     replace(raw) { settings = clean(raw); save(); },
     // Everything this site keeps in the browser. Reload straight after, so that a running sync cannot write again.
     async wipe() {

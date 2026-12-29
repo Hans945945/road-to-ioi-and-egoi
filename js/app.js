@@ -22,6 +22,8 @@
     const me = S.settings().me.cf || S.settings().me.ac, u = S.me(), b = $('#account');
     b.innerHTML = me ? `<span class="handle ${u && u.info ? M.ui.nameClass(S.settings().me, u) : ''}">${esc(u && u.info ? u.info.handle : me)}</span>` : 'Add your handle';
     b.setAttribute('aria-label', me ? `Settings for ${me}` : 'Add your handle');
+    const n = $('#think-n');   // missing while a browser still holds an older index.html
+    if (n) n.textContent = S.thinking().length || '';
   }
   M.refresh = () => { header(); if (page) page.update(); };
 
@@ -131,11 +133,24 @@
   function applyTheme() { const t = S.settings().theme; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
 
   /* ---------- events ---------- */
+  // Save a mark, redraw, and put the keyboard back on the control that was used.
+  function setMark(key, value, control) {
+    S.mark(key, value);
+    control.blur();   // pages do not redraw under a menu in use
+    M.refresh();
+    const again = app.querySelector(`[data-${control.dataset.mark ? 'mark' : 'key'}="${CSS.escape(key)}"]`);
+    if (again) again.focus({ preventScroll: true });
+  }
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-act]');
     if (a) {
       const act = a.dataset.act;
       if (act === 'settings') openSettings();
+      else if (act === 'think') {
+        const on = !S.isThinking(a.dataset.key);
+        setMark(a.dataset.key, on ? 'solving' : '', a);
+        toast(on ? 'Added to Thinking. Find it from the menu at the top.' : 'Removed from Thinking.');
+      }
       else if (act === 'edit-friend') openFriend(a.dataset.id);
       else if (act === 'close') dlg.close();
       else if (act === 'export') exportData();
@@ -158,6 +173,7 @@
   document.addEventListener('input', e => { if (page && page.input && app.contains(e.target)) page.input(e.target); });
   document.addEventListener('change', e => {
     if (e.target.id === 's-import') { if (e.target.files[0]) importData(e.target.files[0]); return; }
+    if (e.target.dataset.mark) return setMark(e.target.dataset.mark, e.target.value, e.target);
     if (page && page.changeEv && app.contains(e.target)) page.changeEv(e.target);
   });
   document.addEventListener('submit', async e => {
