@@ -141,6 +141,7 @@ th { text-align: left; font-weight: 500; color: var(--muted); font-size: 13px; }
 .list tr.tried td, .list tr.solving td { background: var(--try); } .list tr.tried .st, .list tr.solving .st { color: var(--try-ink); }
 .list tr.picked td { border-top: 2px solid var(--ink) !important; border-bottom: 2px solid var(--ink); }
 .count { gap: 8px 16px; } .count .chip { vertical-align: baseline; } .count .btn { flex: none; } .picks { margin-top: 24px; } .picks h2 { margin-bottom: 10px; } .picks .nm { width: auto; } .picks th:nth-child(3), .picks td:nth-child(3), .picks th.n, .picks td.n { width: 104px; }
+.guide .grp th { padding-top: 16px; text-align: left; font-weight: 600; color: var(--ink); border-top: 1px solid var(--line); } .guide thead + tbody .grp th { border-top: 0; } .guide .grp span { font-weight: 400; color: var(--muted); font-size: 14px; }
 .guide .st { width: 140px; } .guide .st select { padding: 3px 6px; font-size: 14px; color: var(--ink); font-weight: 400; } .guide .auto { padding-left: 7px; font-size: 14px; } .guide .jd { white-space: nowrap; font-size: 14px; }
 
 /* friends */
