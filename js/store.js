@@ -1,7 +1,8 @@
 /* Saved settings, cached API data, and syncing with Codeforces and AtCoder Problems.
  *
  * Problem keys: "cf:279B", "ac:abc138_d", "kt:hello", "cs:1068".
- * A user record: { cf, ac, info, solved: {key: sec}, tried: {key: sec}, recent: [sub], lastId, syncedAt }
+ * A user record: { cf, ac, info, solved: {key: sec}, tried: {key: sec}, recent: [sub], lastId, syncedAt,
+ *                  arena: {key: [1 if solved during a contest or virtual contest, else 0, contest]} }   (Codeforces only)
  */
 window.M = window.M || {};
 
@@ -240,7 +241,9 @@ window.M = window.M || {};
   }
 
   const PENDING = new Set(['TESTING', 'SUBMITTED', undefined]);
+  const IN_CONTEST = new Set(['CONTESTANT', 'OUT_OF_COMPETITION', 'VIRTUAL']);
   function mergeCf(u, subs) {
+    if (!u.arena) u.arena = {};
     const recent = new Map(u.recent.map(r => [r.id, r]));
     for (const s of subs) {
       const k = keyOf(s);
@@ -248,6 +251,7 @@ window.M = window.M || {};
       const t = s.creationTimeSeconds, ok = s.verdict === 'OK';
       if (ok) u.solved[k] = Math.min(u.solved[k] || Infinity, t);
       else if (!PENDING.has(s.verdict)) u.tried[k] = Math.max(u.tried[k] || 0, t);
+      if (!PENDING.has(s.verdict) && s.author && IN_CONTEST.has(s.author.participantType) && !(u.arena[k] && u.arena[k][0])) u.arena[k] = [ok ? 1 : 0, s.contestId];
       recent.set(s.id, {
         id: s.id, k, n: (s.problem.name || '').trim(), t, v: PENDING.has(s.verdict) ? 'TESTING' : s.verdict,
         test: (s.passedTestCount || 0) + 1, live: !!s.author && s.author.participantType === 'CONTESTANT', c: s.contestId
@@ -282,7 +286,8 @@ window.M = window.M || {};
         const [info] = await cf('user.info', { handles: person.cf });
         u.info = { handle: info.handle, rating: info.rating || 0, max: info.maxRating || 0, rank: info.rank || 'unrated', photo: info.titlePhoto || '', seen: info.lastOnlineTimeSeconds || 0 };
         // A short page is enough unless it fails to reach what we already have.
-        const seenBefore = u.lastId;
+        // Records saved before contest solves were kept need one full read.
+        const seenBefore = u.arena ? u.lastId : 0;
         let subs = await cf('user.status', seenBefore ? { handle: person.cf, from: 1, count: 100 } : { handle: person.cf });
         if (seenBefore && subs.length === 100 && subs[99].id > seenBefore) subs = await cf('user.status', { handle: person.cf });
         mergeCf(u, subs);

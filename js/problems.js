@@ -120,7 +120,7 @@ M.pages = M.pages || {};
     const v = { view: 'table', tab: src.tabs[0][0], hideDone: false, showGrade: true, q: '', lo: 1, hi: 10, status: '', tag: '', tags: false, sort: 'new', dir: 1 };
     const saved = S.settings().prefs[src.page];
     if (saved && typeof saved === 'object') {
-      if (['table', 'list'].includes(saved.view)) v.view = saved.view;
+      if (['table', 'list', 'picks'].includes(saved.view)) v.view = saved.view;
       if (src.tabs.some(t => t[0] === saved.tab)) v.tab = saved.tab;
       for (const k of ['hideDone', 'showGrade', 'tags']) if (typeof saved[k] === 'boolean') v[k] = saved[k];
     }
@@ -144,9 +144,9 @@ M.pages = M.pages || {};
     }
 
     let rowCache = null, rowStamp = null;
+    const allRows = () => { if (rowStamp !== problems()) { rowCache = src.rows(); rowStamp = problems(); } return rowCache; };
     function rowsFor(tab) {
-      if (rowStamp !== problems()) { rowCache = src.rows(); rowStamp = problems(); }
-      return rowCache.filter(r => r.tab === tab).sort((a, b) => b.c.t - a.c.t || byIndex(String(b.c.id), String(a.c.id)));
+      return allRows().filter(r => r.tab === tab).sort((a, b) => b.c.t - a.c.t || byIndex(String(b.c.id), String(a.c.id)));
     }
 
     function box({ p, i, from }, showIndex) {
@@ -232,10 +232,40 @@ M.pages = M.pages || {};
       };
     }
 
+    /* Recommendations stay put while the page is open: a problem you solve turns green instead of vanishing. */
+    let recs = null, recsFor = '', recsSeen = new Set();
+    function picks() {
+      const mine = S.settings().me, u = S.me(), st = S.data.state[S.uid(mine)] || {};
+      const box = (h, p) => ({ total: 0, html: `<div class="empty"><h2>${h}</h2><p>${p}</p>${mine.cf || mine.ac ? '' : '<button type="button" class="btn" data-act="settings">Add my handle</button>'}</div>` });
+      if (!mine.cf && !mine.ac) return box('Add your handle to get recommendations', 'Problems are picked from what you have solved, and what you solve during contests counts most.');
+      if (!u || (mine.cf && !S.data.ready) || (mine.cf && !u.arena && !st.error)) return st.error ? box('Your solves could not be read', esc(st.error) + '.') : box('Reading your solves…', 'Recommendations appear as soon as your submissions are in.');
+      // Solves only count once their site's problem list is in, so pick again when that changes.
+      const key = [S.uid(mine), mine.ac, S.data.ready, S.data.at.ready, !!u.arena, !!u.acInfo && !u.acInfo.busy].join();
+      if (key !== recsFor) { recs = null; recsFor = key; recsSeen = new Set(); }
+      if (!recs) {
+        const from = { page: src.page, set: src.set, rows: allRows, shortName: src.shortName };
+        recs = M.recommend(from, u, recsSeen);
+        if (recs.groups.length < 2 && recsSeen.size) { recsSeen = new Set(); recs = M.recommend(from, u, recsSeen); }
+        for (const g of recs.groups) for (const x of g.items) recsSeen.add(x.k);
+      }
+      const row = ({ k, why }) => {
+        const p = src.set().byKey.get(k), s = S.status(k);
+        return p ? `<tr class="${s}"><td class="st">${WORD[s]}</td><td class="nm">${ext(src.url(p), `<span class="pid">${esc(src.label(p))}</span> ${esc(p.n)}`)}<small>${esc(why)}</small></td><td>${chip(p.grade)}</td><td class="n">${src.value(p)}</td></tr>` : '';
+      };
+      const basis = recs.total ? `Based on ${M.ui.plural(recs.live, 'contest solve')} and ${num(recs.total - recs.live)} in practice` : 'You have no solves yet, so these are problems to start with';
+      const missing = mine[src.handle] ? '' : ` Add your ${src.title} handle in <button type="button" class="link" data-act="settings">Settings</button> so problems you have already solved there are left out.`;
+      return {
+        total: 0,
+        html: `<div class="count"><span>${basis}.${recs.total ? ` Your level is about ${chip(M.grade.make(recs.level), `About ${recs.level} in rating points`)}.` : ''}${missing}</span><button type="button" class="btn quiet" data-p="again">Show different ones</button></div>
+          ${recs.groups.map(g => `<section class="picks"><h2>${g.title}</h2><div class="scroll"><table class="list"><thead><tr><th scope="col">Status</th><th scope="col">Problem</th><th scope="col">Hardness</th><th scope="col" class="n">${src.valueHead}</th></tr></thead><tbody>${g.items.map(row).join('')}</tbody></table></div></section>`).join('') || '<div class="empty"><h2>Nothing left to recommend</h2><p>You have solved everything here near your level.</p></div>'}`
+      };
+    }
+
     const check = (k, label) => `<label class="check"><input type="checkbox" data-pref="${k}"${v[k] ? ' checked' : ''}> ${label}</label>`;
     const opts = (list, cur) => list.map(([k, l]) => `<option value="${esc(k)}"${String(k) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('');
     function controls() {
-      const sw = `<div class="seg" role="group" aria-label="View">${[['table', 'Contests'], ['list', 'List']].map(([k, l]) => `<button type="button" data-view="${k}" aria-pressed="${v.view === k}">${l}</button>`).join('')}</div>`;
+      const sw = `<div class="seg" role="group" aria-label="View">${[['table', 'Contests'], ['list', 'List'], ['picks', 'Recommended']].map(([k, l]) => `<button type="button" data-view="${k}" aria-pressed="${v.view === k}">${l}</button>`).join('')}</div>`;
+      if (v.view === 'picks') return `<div class="bar">${sw}</div>`;
       if (v.view === 'table') {
         return `<div class="bar">${sw}<div class="tabs" role="group" aria-label="Contest type">${src.tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${v.tab === k}">${l}</button>`).join('')}</div>
           <div class="push">${check('showGrade', 'Show hardness')}${check('hideDone', 'Hide completed')}</div></div>`;
@@ -269,7 +299,7 @@ M.pages = M.pages || {};
       const el = root.querySelector('#pbody');
       if (!el) return;
       const wrap = el.querySelector('.scroll'), x = wrap ? wrap.scrollLeft : 0;
-      const out = v.view === 'table' ? table() : list();
+      const out = v.view === 'table' ? table() : v.view === 'picks' ? picks() : list();
       el.innerHTML = (out.count != null ? `<div class="count"><span>${M.ui.plural(out.count, 'problem')}</span><button type="button" class="btn quiet" data-p="pick">Pick one for me</button></div>` : '') + out.html + (out.total > shown ? '<div class="more" aria-hidden="true">Loading more…</div>' : '');
       if (x) { const w = el.querySelector('.scroll'); if (w) w.scrollLeft = x; }
       if (observer) observer.disconnect();
@@ -318,6 +348,7 @@ M.pages = M.pages || {};
           v.view = 'list'; v.lo = off ? 1 : n; v.hi = off ? 10 : n; change(); refocus(`[data-tier="${n}"]`);
         } else if (d.sort) { if (v.sort === d.sort) v.dir = -v.dir; else { v.sort = d.sort; v.dir = 1; } change(); refocus(`[data-sort="${d.sort}"]`); }
         else if (d.p === 'clear') { Object.assign(v, { q: '', lo: 1, hi: 10, status: '', tag: '' }); change(); }
+        else if (d.p === 'again') { recs = null; paintBody(); refocus('[data-p="again"]'); }
         else if (d.p === 'pick') {
           const pool = filtered().filter(p => S.status(p.key) !== 'solved');
           if (!pool.length) return M.ui.toast('Nothing left to pick with these filters.');
