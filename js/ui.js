@@ -35,7 +35,8 @@ window.M = window.M || {};
       const a = S().data.ac[id], contest = a ? a.c : (M.AC_SNAPSHOT[id] || [])[0] || id.replace(/_[^_]+$/, '');
       return { key, judge, id, name: a ? a.n : fallbackName || '', grade: M.grade.external('ac', id), url: `https://atcoder.jp/contests/${encodeURIComponent(contest)}/tasks/${encodeURIComponent(id)}`, label: id.replace('_', ' ').toUpperCase() };
     }
-    if (judge === 'kt') return { key, judge, id, name: fallbackName || id, grade: M.grade.external('kt', id), url: `https://open.kattis.com/problems/${encodeURIComponent(id)}`, label: 'Kattis' };
+    const other = { kt: ['Kattis', 'https://open.kattis.com/problems/'], oz: ['oj.uz', 'https://oj.uz/problem/view/'], tj: ['TIOJ', 'https://tioj.ck.tp.edu.tw/problems/'], bj: ['BOJ', 'https://www.acmicpc.net/problem/'] }[judge];
+    if (other) return { key, judge, id, name: fallbackName || id, grade: M.grade.external(judge, id), url: other[1] + encodeURIComponent(id), label: other[0] };
     return { key, judge, id, name: fallbackName || id, grade: M.grade.external('cs', id), url: 'https://cses.fi/problemset/task/' + encodeURIComponent(id), label: 'CSES' };
   }
   const ext = (url, text, cls) => `<a href="${esc(url)}" target="_blank" rel="noopener"${cls ? ` class="${cls}"` : ''}>${text}</a>`;
