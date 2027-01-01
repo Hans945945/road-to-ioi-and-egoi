@@ -71,8 +71,10 @@ window.M = window.M || {};
 
   let feedMode = 'all', feedShown = 40;
   function feed() {
-    const all = [];
-    for (const p of S.settings().friends) {
+    const all = [], my = S.settings().me, isMe = p => (my.cf || my.ac) && S.uid(p) === S.uid(my);
+    // Yours are listed with your friends'. A friend entry for your own account counts once.
+    for (const p of [my, ...S.settings().friends.filter(f => !isMe(f))]) {
+      if (!p.cf && !p.ac) continue;
       const u = S.user(p);
       if (!u) continue;
       const seen = new Set();
@@ -86,8 +88,8 @@ window.M = window.M || {};
     const out = list.slice(0, feedShown).map(({ p, r, ok }) => {
       const d = new Date(r.t * 1000).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
       const h = d !== day ? `<h3>${d}</h3>` : ''; day = d;
-      const mine = S.status(r.k);
-      return `${h}<div class="ev"><span class="mk ${ok ? 'ok' : 'no'}">${ok ? 'Solved' : 'Tried'}</span>${handle(p)}${problemLine(r.k, r.n)}<span class="rest">${!ok ? esc(verdict(r)) + ', ' : ''}${ago(r.t)}${mine === 'solved' ? ', you solved it too' : ''}</span></div>`;
+      const mine = isMe(p) ? '' : S.status(r.k);
+      return `${h}<div class="ev"><span class="mk ${ok ? 'ok' : 'no'}">${ok ? 'Solved' : 'Tried'}</span><span class="by">${handle(p)}${isMe(p) ? ' <em>you</em>' : ''}</span>${problemLine(r.k, r.n)}<span class="rest">${!ok ? esc(verdict(r)) + ', ' : ''}${ago(r.t)}${mine === 'solved' ? ', you solved it too' : ''}</span></div>`;
     }).join('');
     return out + (list.length > feedShown ? '<button type="button" class="btn quiet" data-feedmore>Show more</button>' : '');
   }
@@ -98,12 +100,10 @@ window.M = window.M || {};
 
   function paint() {
     const s = S.settings(), box = root.querySelector('#fbody');
-    if (!s.friends.length) {
-      box.innerHTML = '<div class="empty"><h2>Add a friend to see what they are solving</h2><p>Submissions on Codeforces and AtCoder are public, so your friends do not need an account here. You will see the problem they are working on, what they solved last, and which problems they have done that you have not.</p></div>';
-      return;
-    }
+    const invite = s.friends.length ? '' : '<div class="empty"><h2>Add a friend to see what they are solving</h2><p>Submissions on Codeforces and AtCoder are public, so your friends do not need an account here. You will see the problem they are working on, what they solved last, and which problems they have done that you have not.</p></div>';
+    if (invite && !s.me.cf && !s.me.ac) { box.innerHTML = invite; return; }
     const people = [...s.friends].sort((a, b) => { const t = p => { const u = S.user(p); return u && u.recent[0] ? u.recent[0].t : 0; }; return t(b) - t(a); });
-    box.innerHTML = `<div class="scroll plain"><table class="people"><thead><tr><th scope="col">Friend</th><th scope="col">Working on</th><th scope="col">Last solved</th><th scope="col">Solved, last 7 days</th><th scope="col"><span class="sr">Edit or remove</span></th></tr></thead>
+    box.innerHTML = `${invite}<div class="scroll plain"><table class="people"><thead><tr><th scope="col">${invite ? 'You' : 'Friend'}</th><th scope="col">Working on</th><th scope="col">Last solved</th><th scope="col">Solved, last 7 days</th><th scope="col"><span class="sr">Edit or remove</span></th></tr></thead>
       <tbody>${people.map(p => row(p)).join('')}${s.me.cf || s.me.ac ? row(s.me, true) : ''}</tbody></table></div>
       <section class="feed"><div class="bar"><h2>Activity</h2><div class="seg" role="group" aria-label="Activity filter">${[['all', 'All'], ['solved', 'Solved'], ['tried', 'Still trying']].map(([k, l]) => `<button type="button" data-feed="${k}" aria-pressed="${feedMode === k}">${l}</button>`).join('')}</div></div>${feed()}</section>`;
   }
